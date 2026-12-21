@@ -21,6 +21,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Prepare test results directory
+        run: mkdir -p test-results
+
       - name: Run Android emulator and test APK
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -28,7 +31,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim
+          emulator-boot-timeout: 1200
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim
           disable-animations: true
           script: |
             mkdir -p test-results
