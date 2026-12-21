@@ -1,0 +1,68 @@
+name: Build 014 Android Emulator Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator-test:
+    name: Install and launch Build 014
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout test repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Run Android emulator and test APK
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim
+          disable-animations: true
+          script: |
+            mkdir -p test-results
+            adb install -r apks/build-014-app-debug.apk
+            adb logcat -c
+            adb shell am force-stop dev.feiyu.faar
+            set +e
+            adb shell am start -W -n dev.feiyu.faar/.FaarControlCenterActivity 2>&1 | tee test-results/activity-start.txt
+            START_STATUS=${PIPESTATUS[0]}
+            sleep 15
+            adb logcat -d -v threadtime > test-results/logcat.txt
+            adb shell dumpsys activity activities > test-results/activities.txt
+            adb shell pidof dev.feiyu.faar > test-results/app-pid.txt
+            set -e
+            if grep -E -q 'FATAL EXCEPTION|Fatal signal|Process: dev\\.feiyu\\.faar' test-results/logcat.txt; then
+              echo "FAIL: Android reported an application crash."
+              exit 1
+            fi
+            if [ "$START_STATUS" -ne 0 ]; then
+              echo "FAIL: launcher activity could not be started."
+              exit 1
+            fi
+            if ! grep -q 'dev.feiyu.faar/.FaarControlCenterActivity' test-results/activities.txt; then
+              echo "WARNING: launcher activity was not found in the activity dump."
+              cat test-results/activities.txt
+              exit 1
+            fi
+            echo "PASS: APK installed and launcher activity remained present."
+
+      - name: Upload crash logs and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-014-emulator-test-results
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
