@@ -1,61 +1,46 @@
 # APK Test Warning
 
-<p align="center">
-  <strong>让每一次 Android 测试，都有据可查。</strong><br>
-  面向 APK 安装、启动与基础兼容性验证的公开测试仓库。
-</p>
+> ⚠️ **WARNING: Experimental APK testing only. This is not an official release channel.**
+
+This public repository is a test area for Android application packages (APKs). Files published here may be incomplete, unstable, outdated, or unsuitable for everyday use.
+
+## Important notices
+
+- **Testing only:** APKs are provided for installation, launch, compatibility, and diagnostic testing.
+- **Not a stable release:** No guarantee is made that an APK is complete, reliable, secure, or fit for production use.
+- **Use at your own risk:** Install only if you understand the risks of running experimental software.
+- **Protect your data:** Do not use test builds on a device containing sensitive information, and do not rely on them to store important data.
+- **No endorsement:** A successful automated test does not mean the application is finished, officially released, or suitable for general use.
+- **Check each build:** Read the version notes and verify the published SHA-256 checksum before installing.
+- **Report issues responsibly:** Include the APK version, device model, Android version, reproduction steps, and relevant sanitized crash logs. Never publish passwords, tokens, personal data, or private screenshots.
+
+## What this repository is for
+
+The repository is intended to support repeatable APK checks, including:
+
+1. APK integrity and package metadata checks.
+2. Installation and launch checks in a controlled test environment.
+3. Basic runtime checks where the available runner supports them.
+4. Crash-log collection and concise test reports.
+
+Test coverage depends on the runner and device environment. A virtual-device result is not equivalent to verification on a physical device.
+
+## Test result meanings
+
+- **Passed:** The specific automated checks listed in that run completed successfully.
+- **Failed:** One or more listed checks failed.
+- **Not tested:** The check could not be performed or the environment did not support it.
+
+A **Passed** result is not a certification, security audit, or guarantee of safe use.
+
+## Before installing
+
+1. Read the release notes and this warning.
+2. Confirm that the APK is the intended test build.
+3. Verify its SHA-256 checksum when one is provided.
+4. Back up important data and avoid using a primary device for unknown builds.
+5. Stop using the build if it behaves unexpectedly.
 
 ---
 
-## 关于这个仓库
-
-这里用于存放和展示 Android APK 测试版本，并整理相关测试说明。
-
-我们希望把测试过程说清楚：当前测试的是什么、验证了哪些内容、哪些内容尚未验证。仓库中的测试结果只对明确列出的检查项负责。
-
-## 可以在这里做什么
-
-- **APK 测试分发**：获取仓库中发布的测试安装包。
-- **安装与启动检查**：记录指定环境下的安装、启动情况。
-- **基础兼容性验证**：在测试环境支持的范围内检查运行表现。
-- **问题反馈**：通过版本、设备信息和可复现步骤帮助定位问题。
-
-实际测试范围以每个版本附带的说明为准。
-
-## 测试结果说明
-
-| 状态 | 含义 |
-| --- | --- |
-| Passed | 本次明确列出的检查项已通过 |
-| Failed | 至少一项检查未通过 |
-| Not tested | 当前环境不支持或尚未执行该检查 |
-
-**Passed 不代表安全认证、完整审计，也不代表适合日常或生产环境使用。**
-
-## 安装前请留意
-
-- 这里只是实验性测试渠道，不是官方应用商店或稳定发行渠道。
-- APK 可能不完整、不稳定、过时，或不适合日常使用。
-- 安装前请核对版本说明及 SHA-256 校验值（如有）。
-- 请优先使用测试设备，避免在存有敏感资料的主力设备上安装未知测试包。
-- 如果出现异常，请停止使用；反馈问题时请先删除日志中的密码、令牌及其他个人信息。
-
----
-
-## 支持项目持续维护
-
-如果这里的内容对你有一点帮助，也欢迎自愿支持后续维护。完全随心，不影响任何功能或使用。
-
-> 如果这条内容有帮到你一点点，就轻轻投个小硬币吧～一枚也很开心啦！不方便也完全没关系呢
-
-<p align="center">
-  <img src="IMG_20261216_094611.png" alt="微信收款二维码" width="320">
-  <br>
-  <sub>微信扫码，自愿支持</sub>
-</p>
-
----
-
-<p align="center">
-  <sub>实验性测试资源 · 请以实际版本说明为准</sub>
-</p>
+**This repository is an experimental testing resource. It must not be represented as an official app store, stable release channel, or guarantee of software quality.**
