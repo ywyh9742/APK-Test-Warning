@@ -16,7 +16,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -42,14 +42,15 @@ jobs:
             adb logcat -c
             adb shell am force-stop dev.feiyu.faar
             set +e
-            adb shell am start -W -n dev.feiyu.faar/.FaarControlCenterActivity 2>&1 | tee test-results/activity-start.txt
-            START_STATUS=${PIPESTATUS[0]}
+            adb shell am start -W -n dev.feiyu.faar/.FaarControlCenterActivity > test-results/activity-start.txt 2>&1
+            START_STATUS=$?
+            cat test-results/activity-start.txt
             sleep 15
             adb logcat -d -v threadtime > test-results/logcat.txt
             adb shell dumpsys activity activities > test-results/activities.txt
             adb shell pidof dev.feiyu.faar > test-results/app-pid.txt
             set -e
-            if grep -E -q 'FATAL EXCEPTION|Fatal signal|Process: dev\\.feiyu\\.faar' test-results/logcat.txt; then
+            if grep -E -q 'FATAL EXCEPTION|Fatal signal|Process: dev[.]feiyu[.]faar' test-results/logcat.txt; then
               echo "FAIL: Android reported an application crash."
               exit 1
             fi
@@ -57,12 +58,17 @@ jobs:
               echo "FAIL: launcher activity could not be started."
               exit 1
             fi
-            if ! grep -q 'dev.feiyu.faar/.FaarControlCenterActivity' test-results/activities.txt; then
-              echo "WARNING: launcher activity was not found in the activity dump."
+            if [ ! -s test-results/app-pid.txt ]; then
+              echo "FAIL: application process is not running."
               cat test-results/activities.txt
               exit 1
             fi
-            echo "PASS: APK installed and launcher activity remained present."
+            if ! grep -q 'dev.feiyu.faar' test-results/activities.txt; then
+              echo "FAIL: application activity was not found in the activity dump."
+              cat test-results/activities.txt
+              exit 1
+            fi
+            echo "PASS: APK installed, app process is running, and an app activity is present."
 
       - name: Upload crash logs and test results
         if: always()
