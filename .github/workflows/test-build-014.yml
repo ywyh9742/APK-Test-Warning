@@ -10,7 +10,7 @@ jobs:
   emulator-test:
     name: Install and launch Build 014
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - name: Checkout test repository
         uses: actions/checkout@v4
@@ -26,12 +26,15 @@ jobs:
 
       - name: Run Android emulator and test APK
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub Linux runners may lack KVM; explicitly allow Android Emulator's TCG software CPU emulation.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 1200
+          emulator-boot-timeout: 1800
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim
           # Let the action manage ADB; avoid its post-boot settings call,
           # which previously failed with Broken pipe on this runner.
