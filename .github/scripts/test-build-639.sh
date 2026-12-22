@@ -64,7 +64,7 @@ adb pull /sdcard/build-639-window-before.xml test-results/ui-before.xml >/dev/nu
 adb exec-out screencap -p > test-results/screen-before.png 2>/dev/null || true
 
 # Approve the Android MediaProjection system prompt inside the isolated emulator.
-python3 - <<'PY'
+if python3 - <<'PY'
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -96,7 +96,11 @@ for node in root.iter("node"):
 print("MediaProjection approval button was not found in the visible UI hierarchy.")
 sys.exit(2)
 PY
-PROMPT_STATUS=$?
+then
+  PROMPT_STATUS=0
+else
+  PROMPT_STATUS=$?
+fi
 if [ "$PROMPT_STATUS" -eq 0 ]; then
   # Coordinates are emitted by the XML parser above; resolve them again without relying on UI layout constants.
   read -r TAP_X TAP_Y < <(python3 - <<'PY'
