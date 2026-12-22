@@ -60,8 +60,7 @@ START_STATUS=$?
 set -e
 sleep 5
 adb shell uiautomator dump /sdcard/build-639-window-before.xml > test-results/ui-dump-before.txt 2>&1 || true
-adb pull /sdcard/build-639-window-before.xml test-results/ui-before.xml >/dev/null 2>&1 || true
-adb exec-out screencap -p > test-results/screen-before.png 2>/dev/null || true
+adb pull /sdcard/build-639-window-before.xml /tmp/build-639-window-before.xml >/dev/null 2>&1 || true
 
 # Approve the Android MediaProjection system prompt inside the isolated emulator.
 if python3 - <<'PY'
@@ -69,14 +68,14 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
-path = "test-results/ui-before.xml"
+path = "/tmp/build-639-window-before.xml"
 try:
     root = ET.parse(path).getroot()
 except Exception as exc:
     print(f"Could not parse system permission dialog: {exc}")
     sys.exit(2)
 
-accepted = {"start now", "start", "立即开始", "开始", "开始录制", "立即启动"}
+accepted = {"start now", "立即开始", "开始录制"}
 for node in root.iter("node"):
     text = (node.attrib.get("text") or "").strip().casefold()
     desc = (node.attrib.get("content-desc") or "").strip().casefold()
@@ -106,8 +105,8 @@ if [ "$PROMPT_STATUS" -eq 0 ]; then
   read -r TAP_X TAP_Y < <(python3 - <<'PY'
 import re
 import xml.etree.ElementTree as ET
-accepted = {"start now", "start", "立即开始", "开始", "开始录制", "立即启动"}
-for node in ET.parse("test-results/ui-before.xml").getroot().iter("node"):
+accepted = {"start now", "立即开始", "开始录制"}
+for node in ET.parse("/tmp/build-639-window-before.xml").getroot().iter("node"):
     text = (node.attrib.get("text") or "").strip().casefold()
     desc = (node.attrib.get("content-desc") or "").strip().casefold()
     if node.attrib.get("clickable") == "true" and (text in accepted or desc in accepted):
@@ -125,15 +124,13 @@ else
 fi
 
 sleep 18
+rm -f /tmp/build-639-window-before.xml
 adb logcat -b all -d -v threadtime > test-results/logcat.txt 2>&1 || true
 adb shell dumpsys activity services "$PACKAGE" > test-results/activity-services.txt 2>&1 || true
 adb shell dumpsys media_projection > test-results/media-projection.txt 2>&1 || true
 adb shell dumpsys activity exit-info "$PACKAGE" > test-results/exit-info.txt 2>&1 || true
 adb shell dumpsys activity activities > test-results/activities.txt 2>&1 || true
 adb shell pidof "$PACKAGE" > test-results/app-pid.txt 2>&1 || true
-adb shell uiautomator dump /sdcard/build-639-window-after.xml > test-results/ui-dump-after.txt 2>&1 || true
-adb pull /sdcard/build-639-window-after.xml test-results/ui-after.xml >/dev/null 2>&1 || true
-adb exec-out screencap -p > test-results/screen-after.png 2>/dev/null || true
 adb shell dumpsys package "$PACKAGE" > test-results/package-after.txt 2>&1 || true
 
 if [ "$PROMPT_STATUS" -ne 0 ]; then
