@@ -1,0 +1,55 @@
+name: Build 639 MediaProjection Emulator Diagnostics
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/test-build-639.yml
+      - .github/scripts/test-build-639.sh
+
+permissions:
+  contents: read
+
+jobs:
+  emulator-test:
+    name: Install Build 639 and diagnose screen capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout test repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare test results directory
+        run: mkdir -p test-results
+
+      - name: Run Android API 35 emulator diagnostic
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # Allow software CPU emulation on GitHub-hosted Linux runners without KVM.
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 1800
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim
+          disable-animations: false
+          script: bash .github/scripts/test-build-639.sh
+
+      - name: Upload APK integrity, screenshots, system state, and crash logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-639-mediaprojection-diagnostics
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
