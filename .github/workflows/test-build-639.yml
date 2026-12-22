@@ -45,7 +45,7 @@ jobs:
           disable-animations: false
           script: bash .github/scripts/test-build-639.sh
 
-      - name: Upload APK integrity, screenshots, system state, and crash logs
+      - name: Upload APK integrity, system state, and crash logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
