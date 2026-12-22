@@ -12,13 +12,20 @@ EXPECTED_SHA256="8527401f6352be6476dc52d2cb68be6139628c0809771db5f8e259e098d9880
 
 mkdir -p test-results
 
-echo "Downloading the exact Build #639 APK through the Release Asset API..."
-if ! curl --fail --location --retry 3 --retry-delay 2 \
+if [ -z "${ANDROID_AI_ACCESS_GITHUB_RELEASE_TOKEN:-}" ]; then
+  echo "FAIL: missing Actions secret ANDROID_AI_ACCESS_GITHUB_RELEASE_TOKEN; the APK source repository is private." | tee test-results/failure.txt
+  exit 1
+fi
+
+echo "Downloading the exact Build #639 APK through the authenticated Release Asset API..."
+if ! curl --fail --silent --show-error --location --retry 3 --retry-delay 2 \
+  --header "Authorization: Bearer ${ANDROID_AI_ACCESS_GITHUB_RELEASE_TOKEN}" \
   --header "Accept: application/octet-stream" \
   --header "X-GitHub-Api-Version: 2022-11-28" \
-  "$APK_ASSET_API_URL" --output "${APK}.part"; then
+  --write-out 'HTTP_STATUS=%{http_code}\\n' \
+  "$APK_ASSET_API_URL" --output "${APK}.part" > test-results/download-http.txt; then
   rm -f "${APK}.part"
-  echo "FAIL: GitHub Release Asset API download failed (asset ID 924433718)." | tee test-results/failure.txt
+  echo "FAIL: authenticated GitHub Release Asset API download failed (asset ID 924433718)." | tee test-results/failure.txt
   exit 1
 fi
 mv "${APK}.part" "$APK"

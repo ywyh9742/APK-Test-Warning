@@ -33,6 +33,8 @@ jobs:
       - name: Run Android API 35 emulator diagnostic
         uses: reactivecircus/android-emulator-runner@v2
         env:
+          # Read-only fine-grained PAT for the private Android-AI-Access release repository.
+          ANDROID_AI_ACCESS_GITHUB_RELEASE_TOKEN: ${{ secrets.ANDROID_AI_ACCESS_GITHUB_RELEASE_TOKEN }}
           # Allow software CPU emulation on GitHub-hosted Linux runners without KVM.
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
