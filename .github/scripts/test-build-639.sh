@@ -4,13 +4,31 @@ set -Eeuo pipefail
 PACKAGE="dev.feiyu.faar"
 ACTIVITY="dev.feiyu.faar/.MainActivity"
 APK="test-results/Android-AI-Access-0.2.8-build-639.apk"
-APK_URL="https://github.com/ywyh9742/Android-AI-Access/releases/download/v0.2.8-test-build-639/Android-AI-Access-0.2.8-test-build-639.apk"
+# Use the GitHub Release Asset API endpoint, not browser_download_url.
+# The browser download URL returned HTTP 404 in the runner although the public asset exists.
+APK_ASSET_API_URL="https://api.github.com/repos/ywyh9742/Android-AI-Access/releases/assets/924433718"
+EXPECTED_SIZE_BYTES="67724908"
 EXPECTED_SHA256="8527401f6352be6476dc52d2cb68be6139628c0809771db5f8e259e098d98805"
 
 mkdir -p test-results
 
-echo "Downloading the exact Build #639 APK..."
-curl --fail --location --retry 3 --retry-delay 2 "$APK_URL" --output "$APK"
+echo "Downloading the exact Build #639 APK through the Release Asset API..."
+if ! curl --fail --location --retry 3 --retry-delay 2 \
+  --header "Accept: application/octet-stream" \
+  --header "X-GitHub-Api-Version: 2022-11-28" \
+  "$APK_ASSET_API_URL" --output "${APK}.part"; then
+  rm -f "${APK}.part"
+  echo "FAIL: GitHub Release Asset API download failed (asset ID 924433718)." | tee test-results/failure.txt
+  exit 1
+fi
+mv "${APK}.part" "$APK"
+
+ACTUAL_SIZE_BYTES="$(stat -c '%s' "$APK")"
+echo "APK size: ${ACTUAL_SIZE_BYTES} bytes (expected ${EXPECTED_SIZE_BYTES})" | tee test-results/apk-size.txt
+if [ "$ACTUAL_SIZE_BYTES" != "$EXPECTED_SIZE_BYTES" ]; then
+  echo "FAIL: downloaded APK size does not match the published release asset." | tee test-results/failure.txt
+  exit 1
+fi
 printf '%s  %s\n' "$EXPECTED_SHA256" "$APK" | sha256sum --check | tee test-results/apk-integrity.txt
 
 echo "Waiting for Android emulator..."
