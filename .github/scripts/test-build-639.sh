@@ -4,8 +4,8 @@ set -Eeuo pipefail
 PACKAGE="dev.feiyu.faar"
 ACTIVITY="dev.feiyu.faar/.MainActivity"
 APK="test-results/Android-AI-Access-0.2.8-build-639.apk"
-# Use the GitHub Release Asset API endpoint, not browser_download_url.
-# The browser download URL returned HTTP 404 in the runner although the public asset exists.
+# Use the GitHub Release Asset API endpoint for the private source repository.
+# The test workflow must authenticate before GitHub will expose this release asset.
 APK_ASSET_API_URL="https://api.github.com/repos/ywyh9742/Android-AI-Access/releases/assets/924433718"
 EXPECTED_SIZE_BYTES="67724908"
 EXPECTED_SHA256="8527401f6352be6476dc52d2cb68be6139628c0809771db5f8e259e098d98805"
@@ -22,7 +22,7 @@ if ! curl --fail --silent --show-error --location --retry 3 --retry-delay 2 \
   --header "Authorization: Bearer ${ANDROID_AI_ACCESS_GITHUB_RELEASE_TOKEN}" \
   --header "Accept: application/octet-stream" \
   --header "X-GitHub-Api-Version: 2022-11-28" \
-  --write-out 'HTTP_STATUS=%{http_code}\\n' \
+  --write-out 'HTTP_STATUS=%{http_code}\n' \
   "$APK_ASSET_API_URL" --output "${APK}.part" > test-results/download-http.txt; then
   rm -f "${APK}.part"
   echo "FAIL: authenticated GitHub Release Asset API download failed (asset ID 924433718)." | tee test-results/failure.txt
