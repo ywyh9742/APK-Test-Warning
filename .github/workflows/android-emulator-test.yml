@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout test repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: main
 
@@ -26,22 +26,78 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Prepare test results directory
-        run: mkdir -p test-results
+      - name: Prepare Android SDK and emulator
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p test-results
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install \
+            'platform-tools' \
+            'platforms;android-35' \
+            'build-tools;35.0.0' \
+            'emulator' \
+            'system-images;android-35;google_apis;x86_64'
+          echo "no" | avdmanager create avd \
+            --name test-api35 \
+            --package 'system-images;android-35;google_apis;x86_64' \
+            --device pixel_2
+          adb start-server
+          nohup "$ANDROID_HOME/emulator/emulator" \
+            -avd test-api35 \
+            -port 5554 \
+            -no-window \
+            -gpu swiftshader_indirect \
+            -no-snapshot \
+            -no-audio \
+            -no-boot-anim \
+            -no-metrics \
+            -wipe-data \
+            > test-results/emulator.log 2>&1 &
+          echo $! > test-results/emulator.pid
 
-      - name: Run Android API 35 emulator diagnostic
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-boot-timeout: 1800
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim
-          disable-animations: false
-          script: bash .github/scripts/test-apk.sh
+          READY=0
+          for attempt in $(seq 1 240); do
+            STATE="$(adb -s emulator-5554 get-state 2>/dev/null || true)"
+            if [ "$STATE" = "device" ]; then
+              BOOT="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$BOOT" = "1" ]; then
+                READY=1
+                break
+              fi
+            elif [ "$STATE" = "offline" ]; then
+              adb reconnect offline >/dev/null 2>&1 || true
+            fi
+            if (( attempt % 30 == 0 )); then
+              adb devices -l > test-results/adb-devices-attempt-$attempt.txt 2>&1 || true
+              adb start-server >/dev/null 2>&1 || true
+            fi
+            sleep 5
+          done
+
+          adb devices -l > test-results/adb-devices-final.txt 2>&1 || true
+          if [ "$READY" -ne 1 ]; then
+            echo "FAIL: emulator did not become ADB-ready with sys.boot_completed=1." | tee test-results/emulator-setup-failure.txt
+            exit 1
+          fi
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          echo "PASS: API 35 emulator booted and ADB is online." | tee test-results/emulator-setup.txt
+
+      - name: Install APK and diagnose screen capture
+        run: bash .github/scripts/test-apk.sh
+
+      - name: Capture final emulator state
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p test-results
+          adb devices -l > test-results/adb-devices-post.txt 2>&1 || true
+          adb logcat -b all -d -v threadtime > test-results/host-final-logcat.txt 2>&1 || true
+          if [ -f test-results/emulator.pid ]; then
+            kill "$(cat test-results/emulator.pid)" 2>/dev/null || true
+          fi
 
       - name: Upload diagnostics
         if: always()
