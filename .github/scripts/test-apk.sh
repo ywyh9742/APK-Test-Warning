@@ -318,6 +318,42 @@ else
   PROMPT_STATUS=1
 fi
 
+# Android 14+ may show a second system picker after the initial consent
+# dialog when the request is configured for single-app sharing. Select this
+# app explicitly; dismissing the first dialog is not a granted projection.
+if [ "$PROMPT_STATUS" -eq 0 ]; then
+  sleep 3
+  adb shell uiautomator dump /sdcard/projection-app-selector.xml > "$RESULTS/projection-app-selector-dump-status.txt" 2>&1 || true
+  adb pull /sdcard/projection-app-selector.xml "$RESULTS/projection-app-selector.xml" >/dev/null 2>&1 || true
+  if grep -Fq 'Share or record an app' "$RESULTS/projection-app-selector.xml"; then
+    read -r SELECT_X SELECT_Y < <(python3 - "$RESULTS/projection-app-selector.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+for node in root.iter("node"):
+    if node.attrib.get("clickable") != "true":
+        continue
+    labels=[(child.attrib.get("text") or "").strip() for child in node.iter("node")]
+    if any("Android AI Access" in label for label in labels):
+        m=re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]",node.attrib.get("bounds",""))
+        if m:
+            x1,y1,x2,y2=map(int,m.groups())
+            print((x1+x2)//2,(y1+y2)//2)
+            sys.exit(0)
+sys.exit(1)
+PY
+    ) || {
+      echo "FAIL: Android single-app picker appeared but did not expose an Android AI Access tile." | tee "$RESULTS/failure.txt"
+      exit 1
+    }
+    echo "Selecting Android AI Access in the system app picker at $SELECT_X,$SELECT_Y" | tee "$RESULTS/projection-app-selection.txt"
+    adb shell input tap "$SELECT_X" "$SELECT_Y"
+    sleep 8
+    adb shell dumpsys activity activities > "$RESULTS/activities-after-app-selection.txt" 2>&1 || true
+    adb shell screencap -p /sdcard/after-app-selection.png >/dev/null 2>&1 || true
+    adb pull /sdcard/after-app-selection.png "$RESULTS/after-app-selection.png" >/dev/null 2>&1 || true
+  fi
+fi
+
 sleep 18
 rm -f /tmp/faar_legal.xml /tmp/faar_settings.xml
 adb logcat -b all -d -v threadtime > "$RESULTS/logcat.txt" 2>&1 || true
