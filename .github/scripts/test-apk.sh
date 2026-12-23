@@ -199,6 +199,30 @@ if adb shell uiautomator dump /sdcard/immersive-overlay.xml >/dev/null 2>&1; the
   fi
 fi
 sleep 2
+# The home dashboard's "可配置项" is a shared catalog, while the screen-capture
+# capability is listed on the Native tab. Navigate there through the real bottom
+# navigation item before searching for the in-app entry.
+adb shell uiautomator dump /sdcard/pre-native-ui.xml > "$RESULTS/pre-native-ui-dump-status.txt" 2>&1 || true
+adb pull /sdcard/pre-native-ui.xml "$RESULTS/pre-native-ui.xml" >/dev/null 2>&1 || true
+read -r NAV_X NAV_Y < <(python3 - "$RESULTS/pre-native-ui.xml" <<'PY'
+import re,sys,xml.etree.ElementTree as ET
+root=ET.parse(sys.argv[1]).getroot()
+for node in root.iter("node"):
+    if node.attrib.get("clickable")!="true": continue
+    labels=[(n.attrib.get("text") or "").strip() for n in node.iter("node")]
+    if "原生" in labels:
+        m=re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]",node.attrib.get("bounds",""))
+        if m:
+            x1,y1,x2,y2=map(int,m.groups()); print((x1+x2)//2,(y1+y2)//2); sys.exit(0)
+sys.exit(1)
+PY
+) || {
+  echo "FAIL: could not locate the Native tab in bottom navigation." | tee "$RESULTS/failure.txt"
+  exit 1
+}
+echo "Opening Native tab at $NAV_X,$NAV_Y" | tee "$RESULTS/native-tab.txt"
+adb shell input tap "$NAV_X" "$NAV_Y"
+sleep 4
 adb shell uiautomator dump /sdcard/launcher-ui.xml > "$RESULTS/launcher-ui-dump-status.txt" 2>&1 || true
 adb pull /sdcard/launcher-ui.xml "$RESULTS/launcher-ui.xml" >/dev/null 2>&1 || true
 read -r TAP_X TAP_Y < <(python3 - "$RESULTS/launcher-ui.xml" <<'PY'
