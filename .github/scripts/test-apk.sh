@@ -81,7 +81,7 @@ fi
 
 cat > /tmp/faar_legal.xml <<'EOF'
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
-<map><string name="accepted_version">4.4.0</string></map>
+<map><string name="accepted_version">4.3.0</string></map>
 EOF
 cat > /tmp/faar_settings.xml <<'EOF'
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
@@ -118,9 +118,15 @@ if [ -z "$LAUNCHER_COMPONENT" ]; then
 fi
 printf '%s\\n' "$LAUNCHER_COMPONENT" | tee "$RESULTS/launcher-component.txt"
 
+# The launcher is FaarControlCenterActivity, but the screen-capture entry
+# point is MainActivity: its onCreate reads open_screen_capture and requests
+# MediaProjection. Launch that declared app activity explicitly for this test.
+TARGET_COMPONENT="$PACKAGE/.MainActivity"
+printf '%s\\n' "$TARGET_COMPONENT" | tee "$RESULTS/test-entry-component.txt"
+
 adb logcat -c
 set +e
-adb shell am start -W -n "$LAUNCHER_COMPONENT" \
+adb shell am start -W -n "$TARGET_COMPONENT" \
   --ez open_screen_capture true > "$RESULTS/activity-start.txt" 2>&1
 START_STATUS=$?
 set -e
@@ -132,12 +138,14 @@ if [ "$START_STATUS" -ne 0 ] || ! grep -q "Status: ok" "$RESULTS/activity-start.
 fi
 sleep 5
 adb shell uiautomator dump /sdcard/projection-prompt.xml > "$RESULTS/ui-dump-status.txt" 2>&1 || true
-adb pull /sdcard/projection-prompt.xml /tmp/projection-prompt.xml >/dev/null 2>&1 || true
+adb pull /sdcard/projection-prompt.xml "$RESULTS/projection-prompt.xml" >/dev/null 2>&1 || true
+adb shell screencap -p /sdcard/emulator-screen.png >/dev/null 2>&1 || true
+adb pull /sdcard/emulator-screen.png "$RESULTS/emulator-screen.png" >/dev/null 2>&1 || true
 
 if python3 - <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 try:
-    root = ET.parse("/tmp/projection-prompt.xml").getroot()
+    root = ET.parse(sys.argv[1]).getroot()
 except Exception as e:
     print(f"Cannot read projection prompt: {e}")
     sys.exit(1)
@@ -152,9 +160,9 @@ for node in root.iter("node"):
             print((x1+x2)//2, (y1+y2)//2)
             sys.exit(0)
 sys.exit(1)
-PY
+PY "$RESULTS/projection-prompt.xml"
 then
-  read -r TAP_X TAP_Y < <(python3 - <<'PY'
+  read -r TAP_X TAP_Y < <(python3 - "$RESULTS/projection-prompt.xml" <<'PY'
 import re, xml.etree.ElementTree as ET
 accepted = {"start now", "立即开始", "开始录制"}
 for node in ET.parse("/tmp/projection-prompt.xml").getroot().iter("node"):
@@ -177,7 +185,7 @@ else
 fi
 
 sleep 18
-rm -f /tmp/projection-prompt.xml /tmp/faar_legal.xml /tmp/faar_settings.xml
+rm -f /tmp/faar_legal.xml /tmp/faar_settings.xml
 adb logcat -b all -d -v threadtime > "$RESULTS/logcat.txt" 2>&1 || true
 adb shell dumpsys activity services "$PACKAGE" > "$RESULTS/activity-services.txt" 2>&1 || true
 adb shell dumpsys media_projection > "$RESULTS/media-projection.txt" 2>&1 || true
@@ -187,7 +195,7 @@ adb shell pidof "$PACKAGE" > "$RESULTS/app-pid.txt" 2>&1 || true
 adb shell dumpsys package "$PACKAGE" > "$RESULTS/package-after.txt" 2>&1 || true
 
 if [ "$PROMPT_STATUS" -ne 0 ] || [ "$START_STATUS" -ne 0 ] || [ ! -s "$RESULTS/app-pid.txt" ]; then
-  echo "FAIL: app did not remain running after MediaProjection consent." | tee "$RESULTS/failure.txt"
+  echo "FAIL: MediaProjection prompt/session was not confirmed. App PID and activity state are included for diagnosis." | tee "$RESULTS/failure.txt"
   exit 1
 fi
 if ! grep -E -q 'ProjectionService|projection' "$RESULTS/activity-services.txt" "$RESULTS/media-projection.txt"; then
