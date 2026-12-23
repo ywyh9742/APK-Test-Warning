@@ -118,24 +118,61 @@ if [ -z "$LAUNCHER_COMPONENT" ]; then
 fi
 printf '%s\n' "$LAUNCHER_COMPONENT" | tee "$RESULTS/launcher-component.txt"
 
-# The launcher is FaarControlCenterActivity, but the screen-capture entry
-# point is MainActivity: its onCreate reads open_screen_capture and requests
-# MediaProjection. Launch that declared app activity explicitly for this test.
-TARGET_COMPONENT="$PACKAGE/.MainActivity"
-printf '%s\n' "$TARGET_COMPONENT" | tee "$RESULTS/test-entry-component.txt"
+# MainActivity is not exported, so adb shell cannot start it directly.
+# Start the public launcher, then tap the app's own "屏幕采集" status row,
+# which performs the internal navigation to MainActivity and requests consent.
+LAUNCHER_COMPONENT="$(grep -Eo "$PACKAGE/[^[:space:]]+" "$RESULTS/launcher-resolution.txt" | head -n 1 || true)"
+if [ -z "$LAUNCHER_COMPONENT" ]; then
+  echo "FAIL: could not extract launcher component for $PACKAGE." | tee "$RESULTS/failure.txt"
+  adb shell dumpsys package "$PACKAGE" > "$RESULTS/package-launcher-failure.txt" 2>&1 || true
+  exit 1
+fi
+printf '%s\n' "$LAUNCHER_COMPONENT" | tee "$RESULTS/launcher-component.txt"
 
 adb logcat -c
 set +e
-adb shell am start -W -n "$TARGET_COMPONENT" \
-  --ez open_screen_capture true > "$RESULTS/activity-start.txt" 2>&1
+adb shell am start -W -n "$LAUNCHER_COMPONENT" > "$RESULTS/launcher-start.txt" 2>&1
 START_STATUS=$?
 set -e
-if [ "$START_STATUS" -ne 0 ] || ! grep -q "Status: ok" "$RESULTS/activity-start.txt"; then
-  echo "FAIL: PackageManager could not launch $PACKAGE via MAIN/LAUNCHER." | tee "$RESULTS/failure.txt"
+if [ "$START_STATUS" -ne 0 ] || ! grep -q "Status: ok" "$RESULTS/launcher-start.txt"; then
+  echo "FAIL: registered launcher activity did not start." | tee "$RESULTS/failure.txt"
   adb shell dumpsys package "$PACKAGE" > "$RESULTS/package-launch-failure.txt" 2>&1 || true
   adb logcat -b all -d -v threadtime > "$RESULTS/launch-failure-logcat.txt" 2>&1 || true
   exit 1
 fi
+
+sleep 6
+adb shell uiautomator dump /sdcard/launcher-ui.xml > "$RESULTS/launcher-ui-dump-status.txt" 2>&1 || true
+adb pull /sdcard/launcher-ui.xml "$RESULTS/launcher-ui.xml" >/dev/null 2>&1 || true
+read -r TAP_X TAP_Y < <(python3 - "$RESULTS/launcher-ui.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except Exception as e:
+    print(f"Could not parse launcher UI: {e}", file=sys.stderr)
+    sys.exit(1)
+for node in root.iter("node"):
+    text = (node.attrib.get("text") or "").strip()
+    desc = (node.attrib.get("content-desc") or "").strip()
+    if "屏幕采集" in text or "屏幕采集" in desc:
+        m = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", node.attrib.get("bounds", ""))
+        if m:
+            x1,y1,x2,y2 = map(int,m.groups())
+            print((x1+x2)//2, (y1+y2)//2)
+            sys.exit(0)
+sys.exit(1)
+PY
+) || {
+  echo "FAIL: could not find the app's clickable 屏幕采集 entry in launcher UI." | tee "$RESULTS/failure.txt"
+  adb shell uiautomator dump /sdcard/launcher-ui.xml > "$RESULTS/ui-dump-status.txt" 2>&1 || true
+  adb shell screencap -p /sdcard/launcher-screen.png >/dev/null 2>&1 || true
+  adb pull /sdcard/launcher-screen.png "$RESULTS/launcher-screen.png" >/dev/null 2>&1 || true
+  exit 1
+}
+echo "Tapping in-app screen capture entry at $TAP_X,$TAP_Y" | tee "$RESULTS/screen-capture-entry-tap.txt"
+adb shell input tap "$TAP_X" "$TAP_Y"
+sleep 5
+adb shell dumpsys activity activities > "$RESULTS/activities-after-entry.txt" 2>&1 || true
 sleep 5
 adb shell uiautomator dump /sdcard/projection-prompt.xml > "$RESULTS/ui-dump-status.txt" 2>&1 || true
 adb pull /sdcard/projection-prompt.xml "$RESULTS/projection-prompt.xml" >/dev/null 2>&1 || true
