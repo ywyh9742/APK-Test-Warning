@@ -62,10 +62,21 @@ jobs:
             'build-tools;35.0.0' \
             'emulator' \
             'system-images;android-35;google_apis;x86_64'
+          # Keep AVD creation and emulator lookup on the same explicit directory.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           echo "no" | avdmanager create avd \
             --name test-api35 \
             --package 'system-images;android-35;google_apis;x86_64' \
-            --device pixel_2
+            --device pixel_2 \
+            --path "$ANDROID_AVD_HOME/test-api35.avd"
+          if [ ! -f "$ANDROID_AVD_HOME/test-api35.ini" ]; then
+            echo "FAIL: AVD metadata was not created in $ANDROID_AVD_HOME" | tee test-results/avd-create-failure.txt
+            find "$HOME/.android" -maxdepth 4 -type f -print > test-results/avd-files.txt 2>&1 || true
+            exit 1
+          fi
+          avdmanager list avd > test-results/avd-list.txt 2>&1
           adb start-server
           nohup "$ANDROID_HOME/emulator/emulator" \
             -avd test-api35 \
