@@ -177,11 +177,13 @@ PY
   adb shell input tap "$x" "$y"
   sleep 2
 }
-tap_app_text legal-terms "用户协议（含免责声明）"
-tap_app_text legal-terms-return "阅读完毕，返回"
+tap_app_text legal-agreement "用户协议"
+tap_app_text legal-agreement-return "阅读完毕，返回"
+tap_app_text legal-disclaimer "免责声明"
+tap_app_text legal-disclaimer-return "阅读完毕，返回"
 tap_app_text legal-privacy "隐私说明"
 tap_app_text legal-privacy-return "阅读完毕，返回"
-tap_app_text legal-checkbox "我已阅读并同意用户协议与隐私说明"
+tap_app_text legal-checkbox "我已阅读并同意用户协议、免责声明与隐私说明"
 sleep 1
 tap_app_text legal-accept "同意并进入"
 echo "PASS: first-run legal consent flow completed." | tee "$RESULTS/legal-flow.txt"
