@@ -2,12 +2,6 @@ name: Build 639 MediaProjection Emulator Diagnostics
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - .github/workflows/test-build-639.yml
-      - .github/scripts/test-build-639.sh
 
 permissions:
   contents: read
