@@ -282,7 +282,7 @@ try:
 except Exception as e:
     print(f"Cannot read projection prompt: {e}")
     sys.exit(1)
-accepted = {"start now", "立即开始", "开始录制"}
+accepted = {"start", "start now", "立即开始", "开始录制"}
 for node in root.iter("node"):
     text = (node.attrib.get("text") or "").strip().casefold()
     desc = (node.attrib.get("content-desc") or "").strip().casefold()
@@ -298,7 +298,7 @@ then
   read -r TAP_X TAP_Y < <(python3 - "$RESULTS/projection-prompt.xml" <<'PY'
 import re, xml.etree.ElementTree as ET
 accepted = {"start now", "立即开始", "开始录制"}
-for node in ET.parse("/tmp/projection-prompt.xml").getroot().iter("node"):
+for node in ET.parse(sys.argv[1]).getroot().iter("node"):
     text = (node.attrib.get("text") or "").strip().casefold()
     desc = (node.attrib.get("content-desc") or "").strip().casefold()
     if node.attrib.get("clickable") == "true" and (text in accepted or desc in accepted):
@@ -312,6 +312,7 @@ PY
   adb shell input tap "$TAP_X" "$TAP_Y"
   echo "Approved MediaProjection prompt at $TAP_X,$TAP_Y" | tee "$RESULTS/projection-consent.txt"
   PROMPT_STATUS=0
+  START_STATUS=0
 else
   echo "FAIL: MediaProjection approval prompt not found." | tee "$RESULTS/failure.txt"
   PROMPT_STATUS=1
