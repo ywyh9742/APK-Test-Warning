@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   emulator-test:
-    if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease == true
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push' || github.event.release.prerelease == true
     name: Install latest test APK and diagnose screen capture
     runs-on: ubuntu-latest
     timeout-minutes: 45
