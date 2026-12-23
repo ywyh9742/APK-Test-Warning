@@ -9,7 +9,7 @@
 - 发布后自动启动 Android API 35 模拟器测试。
 - 自动选择最新的、含 APK 资产的 Pre-release。
 - 自动安装、启动应用、尝试批准 MediaProjection 系统授权。
-- 启动时由 Android PackageManager 按包名和 MAIN/LAUNCHER Intent 解析入口，不硬编码或拼接 Activity 类名。
+- 先由 Android PackageManager 查询并验证 MAIN/LAUNCHER 入口，再从查询结果提取真实组件名进行显式启动，避免包作用域 Intent 在模拟器上的解析差异。
 - 采集崩溃日志、进程退出原因、前台服务与 MediaProjection 状态。
 - 测试结果保存在对应 GitHub Actions run 的 Artifact 中，保留 14 天。
 
