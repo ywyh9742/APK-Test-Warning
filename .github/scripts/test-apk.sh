@@ -241,7 +241,7 @@ for node in root.iter("node"):
     text = (node.attrib.get("text") or "").strip()
     desc = (node.attrib.get("content-desc") or "").strip()
     if "屏幕采集" in text or "屏幕采集" in desc:
-        m = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", node.attrib.get("bounds", ""))
+        m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
         if m:
             x1,y1,x2,y2 = map(int,m.groups())
             print((x1+x2)//2, (y1+y2)//2)
