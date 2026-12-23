@@ -1,6 +1,11 @@
 name: Android Emulator APK Test
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-emulator-test.yml'
+      - '.github/scripts/test-apk.sh'
   release:
     types: [published]
   workflow_dispatch:
