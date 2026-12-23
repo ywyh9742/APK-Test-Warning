@@ -12,8 +12,8 @@ EXPECTED_SHA256="8527401f6352be6476dc52d2cb68be6139628c0809771db5f8e259e098d9880
 mkdir -p test-results
 
 echo "Downloading the exact Build #639 APK from the public test repository Release..."
-if ! curl --fail --silent --show-error --location --retry 3 --retry-delay 2 \\
-  --write-out 'HTTP_STATUS=%{http_code}\\n' \\
+if ! curl --fail --silent --show-error --location --retry 3 --retry-delay 2 \
+  --write-out 'HTTP_STATUS=%{http_code}\n' \
   "$APK_PUBLIC_URL" --output "${APK}.part" > test-results/download-http.txt; then
   rm -f "${APK}.part"
   echo "FAIL: public Build #639 APK download failed; verify the Release asset is uploaded." | tee test-results/failure.txt
@@ -27,7 +27,7 @@ if [ "$ACTUAL_SIZE_BYTES" != "$EXPECTED_SIZE_BYTES" ]; then
   echo "FAIL: downloaded APK size does not match the recorded Build #639 APK." | tee test-results/failure.txt
   exit 1
 fi
-printf '%s  %s\\n' "$EXPECTED_SHA256" "$APK" | sha256sum --check | tee test-results/apk-integrity.txt
+printf '%s  %s\n' "$EXPECTED_SHA256" "$APK" | sha256sum --check | tee test-results/apk-integrity.txt
 
 echo "Waiting for Android emulator..."
 adb wait-for-device
