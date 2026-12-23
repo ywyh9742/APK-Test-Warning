@@ -136,6 +136,8 @@ jobs:
           echo "PASS: API 35 emulator booted and ADB is online." | tee test-results/emulator-setup.txt
 
       - name: Install APK and diagnose screen capture
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/test-apk.sh
 
       - name: Capture final emulator state
