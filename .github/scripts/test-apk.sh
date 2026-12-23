@@ -142,7 +142,7 @@ adb pull /sdcard/projection-prompt.xml "$RESULTS/projection-prompt.xml" >/dev/nu
 adb shell screencap -p /sdcard/emulator-screen.png >/dev/null 2>&1 || true
 adb pull /sdcard/emulator-screen.png "$RESULTS/emulator-screen.png" >/dev/null 2>&1 || true
 
-if python3 - <<'PY'
+if python3 - "$RESULTS/projection-prompt.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 try:
     root = ET.parse(sys.argv[1]).getroot()
@@ -160,7 +160,7 @@ for node in root.iter("node"):
             print((x1+x2)//2, (y1+y2)//2)
             sys.exit(0)
 sys.exit(1)
-PY "$RESULTS/projection-prompt.xml"
+PY
 then
   read -r TAP_X TAP_Y < <(python3 - "$RESULTS/projection-prompt.xml" <<'PY'
 import re, xml.etree.ElementTree as ET
