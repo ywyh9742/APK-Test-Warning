@@ -141,6 +141,51 @@ if [ "$START_STATUS" -ne 0 ] || ! grep -q "Status: ok" "$RESULTS/launcher-start.
   exit 1
 fi
 
+# The latest APK presents its own first-run legal consent screen. Exercise the real
+# flow instead of bypassing it with preference injection: open both documents,
+# return from each, check consent, and tap the enabled accept action.
+tap_app_text() {
+  local step="$1" needle="$2" remote="/sdcard/ui-$1.xml" local_xml="$RESULTS/ui-$1.xml"
+  adb shell uiautomator dump "$remote" > "$RESULTS/ui-$1-dump-status.txt" 2>&1 || true
+  adb pull "$remote" "$local_xml" >/dev/null 2>&1 || true
+  local coords
+  coords="$(python3 - "$local_xml" "$needle" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+try:
+    root=ET.parse(sys.argv[1]).getroot()
+except Exception as e:
+    print(f"UI hierarchy unavailable: {e}",file=sys.stderr); sys.exit(1)
+needle=sys.argv[2]
+for node in root.iter("node"):
+    text=(node.attrib.get("text") or "").strip()
+    desc=(node.attrib.get("content-desc") or "").strip()
+    if node.attrib.get("clickable")=="true" and (needle in text or needle in desc):
+        m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",node.attrib.get("bounds",""))
+        if m:
+            x1,y1,x2,y2=map(int,m.groups())
+            print((x1+x2)//2,(y1+y2)//2); sys.exit(0)
+sys.exit(1)
+PY
+)" || {
+    echo "FAIL: first-run consent UI did not expose clickable '$needle' at step $step." | tee "$RESULTS/failure.txt"
+    adb shell screencap -p /sdcard/ui-failure.png >/dev/null 2>&1 || true
+    adb pull /sdcard/ui-failure.png "$RESULTS/ui-failure-$step.png" >/dev/null 2>&1 || true
+    exit 1
+  }
+  read -r x y <<< "$coords"
+  echo "UI step $step: tap '$needle' at $x,$y" | tee -a "$RESULTS/legal-flow.txt"
+  adb shell input tap "$x" "$y"
+  sleep 2
+}
+tap_app_text legal-terms "用户协议（含免责声明）"
+tap_app_text legal-terms-return "阅读完毕，返回"
+tap_app_text legal-privacy "隐私说明"
+tap_app_text legal-privacy-return "阅读完毕，返回"
+tap_app_text legal-checkbox "我已阅读并同意用户协议与隐私说明"
+sleep 1
+tap_app_text legal-accept "同意并进入"
+echo "PASS: first-run legal consent flow completed." | tee "$RESULTS/legal-flow.txt"
+sleep 6
 sleep 6
 adb shell uiautomator dump /sdcard/launcher-ui.xml > "$RESULTS/launcher-ui-dump-status.txt" 2>&1 || true
 adb pull /sdcard/launcher-ui.xml "$RESULTS/launcher-ui.xml" >/dev/null 2>&1 || true
