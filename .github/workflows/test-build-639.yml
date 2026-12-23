@@ -30,20 +30,9 @@ jobs:
       - name: Prepare test results directory
         run: mkdir -p test-results
 
-      - name: Validate private release access token
-        env:
-          ANDROID_AI_ACCESS_GITHUB_RELEASE_TOKEN: ${{ secrets.ANDROID_AI_ACCESS_GITHUB_RELEASE_TOKEN }}
-        run: |
-          if [ -z "$ANDROID_AI_ACCESS_GITHUB_RELEASE_TOKEN" ]; then
-            echo "FAIL: add the ANDROID_AI_ACCESS_GITHUB_RELEASE_TOKEN Actions secret to this repository." | tee test-results/failure.txt
-            exit 1
-          fi
-
       - name: Run Android API 35 emulator diagnostic
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          # Read-only fine-grained PAT for the private Android-AI-Access release repository.
-          ANDROID_AI_ACCESS_GITHUB_RELEASE_TOKEN: ${{ secrets.ANDROID_AI_ACCESS_GITHUB_RELEASE_TOKEN }}
           # Allow software CPU emulation on GitHub-hosted Linux runners without KVM.
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
