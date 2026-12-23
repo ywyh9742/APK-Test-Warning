@@ -3,7 +3,6 @@ set -Eeuo pipefail
 
 REPO="ywyh9742/APK-Test-Warning"
 PACKAGE="dev.feiyu.faar"
-ACTIVITY="dev.feiyu.faar/.MainActivity"
 RESULTS="test-results"
 mkdir -p "$RESULTS"
 
@@ -95,11 +94,29 @@ adb shell run-as "$PACKAGE" cp /data/local/tmp/faar_legal.xml shared_prefs/faar_
 adb shell run-as "$PACKAGE" cp /data/local/tmp/faar_settings.xml shared_prefs/faar_settings.xml
 adb shell am force-stop "$PACKAGE" || true
 
+# Resolve the actual exported launcher activity from the installed APK.
+# Do not assume MainActivity is the launcher: app entry points can change.
+ACTIVITY="$(adb shell cmd package resolve-activity --brief \
+  -a android.intent.action.MAIN \
+  -c android.intent.category.LAUNCHER \
+  -p "$PACKAGE" 2>/dev/null | tr -d '\\r' | tail -n 1)"
+if [[ -z "$ACTIVITY" || "$ACTIVITY" != */* ]]; then
+  echo "FAIL: could not resolve an exported launcher activity for $PACKAGE." | tee "$RESULTS/failure.txt"
+  adb shell cmd package resolve-activity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$PACKAGE" \
+    > "$RESULTS/launcher-resolution.txt" 2>&1 || true
+  exit 1
+fi
+echo "Resolved launcher activity: $ACTIVITY" | tee "$RESULTS/launcher-resolution.txt"
+
 adb logcat -c
 set +e
 adb shell am start -W -n "$ACTIVITY" --ez open_screen_capture true > "$RESULTS/activity-start.txt" 2>&1
 START_STATUS=$?
 set -e
+if [ "$START_STATUS" -ne 0 ] || ! grep -q "Status: ok" "$RESULTS/activity-start.txt"; then
+  echo "FAIL: launcher activity did not start successfully." | tee "$RESULTS/failure.txt"
+  exit 1
+fi
 sleep 5
 adb shell uiautomator dump /sdcard/projection-prompt.xml > "$RESULTS/ui-dump-status.txt" 2>&1 || true
 adb pull /sdcard/projection-prompt.xml /tmp/projection-prompt.xml >/dev/null 2>&1 || true
