@@ -325,6 +325,10 @@ adb shell dumpsys activity services "$PACKAGE" > "$RESULTS/activity-services.txt
 adb shell dumpsys media_projection > "$RESULTS/media-projection.txt" 2>&1 || true
 adb shell dumpsys activity exit-info "$PACKAGE" > "$RESULTS/exit-info.txt" 2>&1 || true
 adb shell dumpsys activity activities > "$RESULTS/activities.txt" 2>&1 || true
+adb shell uiautomator dump /sdcard/projection-final-ui.xml > "$RESULTS/projection-final-ui-dump-status.txt" 2>&1 || true
+adb pull /sdcard/projection-final-ui.xml "$RESULTS/projection-final-ui.xml" >/dev/null 2>&1 || true
+adb shell screencap -p /sdcard/projection-final-screen.png >/dev/null 2>&1 || true
+adb pull /sdcard/projection-final-screen.png "$RESULTS/projection-final-screen.png" >/dev/null 2>&1 || true
 adb shell pidof "$PACKAGE" > "$RESULTS/app-pid.txt" 2>&1 || true
 adb shell dumpsys package "$PACKAGE" > "$RESULTS/package-after.txt" 2>&1 || true
 
@@ -332,8 +336,20 @@ if [ "$PROMPT_STATUS" -ne 0 ] || [ "$START_STATUS" -ne 0 ] || [ ! -s "$RESULTS/a
   echo "FAIL: MediaProjection prompt/session was not confirmed. App PID and activity state are included for diagnosis." | tee "$RESULTS/failure.txt"
   exit 1
 fi
-if ! grep -E -q 'ProjectionService|projection' "$RESULTS/activity-services.txt" "$RESULTS/media-projection.txt"; then
-  echo "FAIL: no active ProjectionService / MediaProjection session." | tee "$RESULTS/failure.txt"
+# A click on the first Android consent button is not proof of an active capture.
+# Android 14+ may continue into a second app-selection screen. Require both the
+# actual app-owned projection in dumpsys and the running foreground service.
+if grep -Eiq 'Media Projection:[[:space:]]*null' "$RESULTS/media-projection.txt" ||
+   ! grep -Fq "$PACKAGE" "$RESULTS/media-projection.txt"; then
+  echo "FAIL: Android did not retain an active MediaProjection session for $PACKAGE; the consent prompt alone is insufficient." | tee "$RESULTS/failure.txt"
+  exit 1
+fi
+if ! grep -Fq 'ProjectionService' "$RESULTS/activity-services.txt"; then
+  echo "FAIL: ProjectionService is not present in ActivityManager's active service list." | tee "$RESULTS/failure.txt"
+  exit 1
+fi
+if grep -Fq 'MediaProjectionAppSelectorActivity' "$RESULTS/activities.txt"; then
+  echo "FAIL: Android is still showing the second MediaProjection app-selection screen." | tee "$RESULTS/failure.txt"
   exit 1
 fi
 if grep -E -q 'FATAL EXCEPTION|Fatal signal|Process: dev[.]feiyu[.]faar' "$RESULTS/logcat.txt"; then
@@ -341,4 +357,4 @@ if grep -E -q 'FATAL EXCEPTION|Fatal signal|Process: dev[.]feiyu[.]faar' "$RESUL
   exit 1
 fi
 
-echo "PASS: $RELEASE_TAG retained an active app and MediaProjection service." | tee "$RESULTS/result.txt"
+echo "PASS: $RELEASE_TAG retained an app-owned MediaProjection session and active ProjectionService." | tee "$RESULTS/result.txt"
