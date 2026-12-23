@@ -223,9 +223,14 @@ PY
 echo "Opening Native tab at $NAV_X,$NAV_Y" | tee "$RESULTS/native-tab.txt"
 adb shell input tap "$NAV_X" "$NAV_Y"
 sleep 4
-adb shell uiautomator dump /sdcard/launcher-ui.xml > "$RESULTS/launcher-ui-dump-status.txt" 2>&1 || true
-adb pull /sdcard/launcher-ui.xml "$RESULTS/launcher-ui.xml" >/dev/null 2>&1 || true
-read -r TAP_X TAP_Y < <(python3 - "$RESULTS/launcher-ui.xml" <<'PY'
+# The Native tab starts with device snapshots; the shared capability catalog
+# is farther down its scrollable content. Search after each scroll rather than
+# assuming the target is in the initially visible viewport.
+TAP_COORDS=""
+for attempt in $(seq 1 6); do
+  adb shell uiautomator dump /sdcard/launcher-ui.xml > "$RESULTS/launcher-ui-dump-status.txt" 2>&1 || true
+  adb pull /sdcard/launcher-ui.xml "$RESULTS/launcher-ui.xml" >/dev/null 2>&1 || true
+  TAP_COORDS="$(python3 - "$RESULTS/launcher-ui.xml" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 try:
     root = ET.parse(sys.argv[1]).getroot()
@@ -236,20 +241,27 @@ for node in root.iter("node"):
     text = (node.attrib.get("text") or "").strip()
     desc = (node.attrib.get("content-desc") or "").strip()
     if "屏幕采集" in text or "屏幕采集" in desc:
-        m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+        m = re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]", node.attrib.get("bounds", ""))
         if m:
             x1,y1,x2,y2 = map(int,m.groups())
             print((x1+x2)//2, (y1+y2)//2)
             sys.exit(0)
 sys.exit(1)
 PY
-) || {
-  echo "FAIL: could not find the app's clickable 屏幕采集 entry in launcher UI." | tee "$RESULTS/failure.txt"
-  adb shell uiautomator dump /sdcard/launcher-ui.xml > "$RESULTS/ui-dump-status.txt" 2>&1 || true
+  )" && break || true
+  if [ "$attempt" -lt 6 ]; then
+    echo "Screen capture entry not in current Native viewport; scrolling catalog (attempt $attempt/6)." | tee -a "$RESULTS/native-tab.txt"
+    adb shell input swipe 540 1450 540 520 650
+    sleep 2
+  fi
+done
+if [ -z "$TAP_COORDS" ]; then
+  echo "FAIL: could not find the app's 屏幕采集 entry after scrolling the Native catalog." | tee "$RESULTS/failure.txt"
   adb shell screencap -p /sdcard/launcher-screen.png >/dev/null 2>&1 || true
   adb pull /sdcard/launcher-screen.png "$RESULTS/launcher-screen.png" >/dev/null 2>&1 || true
   exit 1
-}
+fi
+read -r TAP_X TAP_Y <<< "$TAP_COORDS"
 echo "Tapping in-app screen capture entry at $TAP_X,$TAP_Y" | tee "$RESULTS/screen-capture-entry-tap.txt"
 adb shell input tap "$TAP_X" "$TAP_Y"
 sleep 5
