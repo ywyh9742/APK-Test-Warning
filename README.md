@@ -9,9 +9,9 @@
 - 发布后自动启动 Android API 35 模拟器测试。
 - 自动选择最新的、含 APK 资产的 Pre-release。
 - 自动安装 APK，并按源码中的协议版本 4.3.0 写入测试环境同意状态与运行开关。
-- 先验证 MAIN/LAUNCHER，再直接启动 `MainActivity` 并传入 `open_screen_capture=true`，触发应用真实屏幕采集流程。
+- 先验证并启动公开的 MAIN/LAUNCHER 控制中心，再通过 UIAutomator 定位并点击应用内“屏幕采集”状态行；由应用内部跳转到未导出的 `MainActivity` 并触发系统授权。
 - 保存系统授权弹窗的 UI 树和模拟器截图，辅助区分启动失败、未触发采集流程与授权弹窗识别失败。
-- 先由 Android PackageManager 查询并验证 MAIN/LAUNCHER 入口，再从查询结果提取真实组件名进行显式启动，避免包作用域 Intent 在模拟器上的解析差异。
+- 保存控制中心 UI 树与截图；不从 adb shell 直接启动未导出的 Activity，避免绕过 Android 组件导出限制。
 - 采集崩溃日志、进程退出原因、前台服务与 MediaProjection 状态。
 - 测试结果保存在对应 GitHub Actions run 的 Artifact 中，保留 14 天。
 
