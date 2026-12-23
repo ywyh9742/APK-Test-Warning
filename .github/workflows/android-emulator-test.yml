@@ -26,8 +26,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK command-line tools
-        uses: android-actions/setup-android@v3
+      - name: Configure preinstalled Android SDK
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          test -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" || command -v sdkmanager
+          test -x "$SDK_ROOT/platform-tools/adb" || command -v adb
 
       - name: Prepare Android SDK and emulator
         shell: bash
@@ -36,8 +45,9 @@ jobs:
           mkdir -p test-results
           command -v sdkmanager
           command -v avdmanager
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager --install \
+          SDKMANAGER="$(command -v sdkmanager)"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install \
             'platform-tools' \
             'platforms;android-35' \
             'build-tools;35.0.0' \
