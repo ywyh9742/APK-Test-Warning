@@ -107,12 +107,20 @@ if ! grep -q "$PACKAGE" "$RESULTS/launcher-resolution.txt"; then
   exit 1
 fi
 
+# Resolve the exact launcher component from PackageManager's query output,
+# then launch that verified component explicitly. Package-scoped am start intents
+# can fail to resolve on some emulator builds even when query-activities finds it.
+LAUNCHER_COMPONENT="$(grep -Eo "$PACKAGE/[^[:space:]]+" "$RESULTS/launcher-resolution.txt" | head -n 1 || true)"
+if [ -z "$LAUNCHER_COMPONENT" ]; then
+  echo "FAIL: could not extract a launcher component for $PACKAGE." | tee "$RESULTS/failure.txt"
+  adb shell dumpsys package "$PACKAGE" > "$RESULTS/package-launcher-failure.txt" 2>&1 || true
+  exit 1
+fi
+printf '%s\\n' "$LAUNCHER_COMPONENT" | tee "$RESULTS/launcher-component.txt"
+
 adb logcat -c
 set +e
-adb shell am start -W \
-  -a android.intent.action.MAIN \
-  -c android.intent.category.LAUNCHER \
-  -p "$PACKAGE" \
+adb shell am start -W -n "$LAUNCHER_COMPONENT" \
   --ez open_screen_capture true > "$RESULTS/activity-start.txt" 2>&1
 START_STATUS=$?
 set -e
