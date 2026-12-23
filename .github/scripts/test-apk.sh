@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+REPO="ywyh9742/APK-Test-Warning"
+PACKAGE="dev.feiyu.faar"
+ACTIVITY="dev.feiyu.faar/.MainActivity"
+RESULTS="test-results"
+mkdir -p "$RESULTS"
+
+echo "Finding the newest published prerelease APK..."
+curl --fail --silent --show-error --location \
+  "https://api.github.com/repos/$REPO/releases?per_page=100" \
+  -o "$RESULTS/releases.json"
+
+python3 - "$RESULTS/releases.json" "$RESULTS/release.env" <<'PY'
+import json, sys
+releases = json.load(open(sys.argv[1], encoding="utf-8"))
+candidates = [r for r in releases if r.get("prerelease") and not r.get("draft")]
+candidates.sort(key=lambda r: r.get("published_at") or "", reverse=True)
+for release in candidates:
+    apk = next((a for a in release.get("assets", []) if a.get("name", "").lower().endswith(".apk")), None)
+    if apk:
+        with open(sys.argv[2], "w", encoding="utf-8") as f:
+            f.write("RELEASE_TAG=" + release["tag_name"] + "\n")
+            f.write("APK_NAME=" + apk["name"] + "\n")
+            f.write("APK_URL=" + apk["browser_download_url"] + "\n")
+            f.write("APK_SIZE=" + str(apk["size"]) + "\n")
+            f.write("APK_DIGEST=" + str(apk.get("digest") or "") + "\n")
+        break
+else:
+    raise SystemExit("No published prerelease containing an APK was found.")
+PY
+source "$RESULTS/release.env"
+{
+  echo "Release: $RELEASE_TAG"
+  echo "APK: $APK_NAME"
+  echo "Expected size: $APK_SIZE"
+  echo "Expected digest: $APK_DIGEST"
+} | tee "$RESULTS/selected-release.txt"
+
+APK="$RESULTS/$APK_NAME"
+curl --fail --silent --show-error --location --retry 3 --retry-delay 2 \
+  "$APK_URL" --output "$APK.part"
+mv "$APK.part" "$APK"
+
+ACTUAL_SIZE="$(stat -c '%s' "$APK")"
+echo "$ACTUAL_SIZE" | tee "$RESULTS/apk-size.txt"
+if [ "$ACTUAL_SIZE" != "$APK_SIZE" ]; then
+  echo "FAIL: APK size mismatch." | tee "$RESULTS/failure.txt"
+  exit 1
+fi
+if [[ "$APK_DIGEST" == sha256:* ]]; then
+  EXPECTED_SHA="${APK_DIGEST#sha256:}"
+  printf '%s  %s\n' "$EXPECTED_SHA" "$APK" | sha256sum --check | tee "$RESULTS/apk-integrity.txt"
+else
+  sha256sum "$APK" | tee "$RESULTS/apk-integrity.txt"
+fi
+
+echo "Waiting for Android emulator..."
+adb wait-for-device
+BOOTED=""
+for attempt in $(seq 1 90); do
+  BOOTED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+  [ "$BOOTED" = "1" ] && break
+  sleep 5
+done
+if [ "$BOOTED" != "1" ]; then
+  echo "FAIL: Android framework did not finish booting." | tee "$RESULTS/failure.txt"
+  adb devices -l > "$RESULTS/adb-devices.txt" 2>&1 || true
+  exit 1
+fi
+
+adb devices -l > "$RESULTS/adb-devices.txt"
+adb install -r "$APK" 2>&1 | tee "$RESULTS/install.txt"
+adb shell dumpsys package "$PACKAGE" > "$RESULTS/package-before.txt" 2>&1 || true
+adb shell am force-stop "$PACKAGE" || true
+
+if ! adb shell run-as "$PACKAGE" id > "$RESULTS/run-as.txt" 2>&1; then
+  echo "FAIL: APK is not debuggable; cannot seed isolated test preferences." | tee "$RESULTS/failure.txt"
+  exit 1
+fi
+
+cat > /tmp/faar_legal.xml <<'EOF'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map><string name="accepted_version">4.4.0</string></map>
+EOF
+cat > /tmp/faar_settings.xml <<'EOF'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map><boolean name="runtime_master_enabled" value="true" /></map>
+EOF
+adb push /tmp/faar_legal.xml /data/local/tmp/faar_legal.xml >/dev/null
+adb push /tmp/faar_settings.xml /data/local/tmp/faar_settings.xml >/dev/null
+adb shell run-as "$PACKAGE" mkdir -p shared_prefs
+adb shell run-as "$PACKAGE" cp /data/local/tmp/faar_legal.xml shared_prefs/faar_legal.xml
+adb shell run-as "$PACKAGE" cp /data/local/tmp/faar_settings.xml shared_prefs/faar_settings.xml
+adb shell am force-stop "$PACKAGE" || true
+
+adb logcat -c
+set +e
+adb shell am start -W -n "$ACTIVITY" --ez open_screen_capture true > "$RESULTS/activity-start.txt" 2>&1
+START_STATUS=$?
+set -e
+sleep 5
+adb shell uiautomator dump /sdcard/projection-prompt.xml > "$RESULTS/ui-dump-status.txt" 2>&1 || true
+adb pull /sdcard/projection-prompt.xml /tmp/projection-prompt.xml >/dev/null 2>&1 || true
+
+if python3 - <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse("/tmp/projection-prompt.xml").getroot()
+except Exception as e:
+    print(f"Cannot read projection prompt: {e}")
+    sys.exit(1)
+accepted = {"start now", "立即开始", "开始录制"}
+for node in root.iter("node"):
+    text = (node.attrib.get("text") or "").strip().casefold()
+    desc = (node.attrib.get("content-desc") or "").strip().casefold()
+    if node.attrib.get("clickable") == "true" and (text in accepted or desc in accepted):
+        m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+        if m:
+            x1,y1,x2,y2 = map(int,m.groups())
+            print((x1+x2)//2, (y1+y2)//2)
+            sys.exit(0)
+sys.exit(1)
+PY
+then
+  read -r TAP_X TAP_Y < <(python3 - <<'PY'
+import re, xml.etree.ElementTree as ET
+accepted = {"start now", "立即开始", "开始录制"}
+for node in ET.parse("/tmp/projection-prompt.xml").getroot().iter("node"):
+    text = (node.attrib.get("text") or "").strip().casefold()
+    desc = (node.attrib.get("content-desc") or "").strip().casefold()
+    if node.attrib.get("clickable") == "true" and (text in accepted or desc in accepted):
+        m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+        if m:
+            x1,y1,x2,y2 = map(int,m.groups())
+            print((x1+x2)//2, (y1+y2)//2)
+            break
+PY
+)
+  adb shell input tap "$TAP_X" "$TAP_Y"
+  echo "Approved MediaProjection prompt at $TAP_X,$TAP_Y" | tee "$RESULTS/projection-consent.txt"
+  PROMPT_STATUS=0
+else
+  echo "FAIL: MediaProjection approval prompt not found." | tee "$RESULTS/failure.txt"
+  PROMPT_STATUS=1
+fi
+
+sleep 18
+rm -f /tmp/projection-prompt.xml /tmp/faar_legal.xml /tmp/faar_settings.xml
+adb logcat -b all -d -v threadtime > "$RESULTS/logcat.txt" 2>&1 || true
+adb shell dumpsys activity services "$PACKAGE" > "$RESULTS/activity-services.txt" 2>&1 || true
+adb shell dumpsys media_projection > "$RESULTS/media-projection.txt" 2>&1 || true
+adb shell dumpsys activity exit-info "$PACKAGE" > "$RESULTS/exit-info.txt" 2>&1 || true
+adb shell dumpsys activity activities > "$RESULTS/activities.txt" 2>&1 || true
+adb shell pidof "$PACKAGE" > "$RESULTS/app-pid.txt" 2>&1 || true
+adb shell dumpsys package "$PACKAGE" > "$RESULTS/package-after.txt" 2>&1 || true
+
+if [ "$PROMPT_STATUS" -ne 0 ] || [ "$START_STATUS" -ne 0 ] || [ ! -s "$RESULTS/app-pid.txt" ]; then
+  echo "FAIL: app did not remain running after MediaProjection consent." | tee "$RESULTS/failure.txt"
+  exit 1
+fi
+if ! grep -E -q 'ProjectionService|projection' "$RESULTS/activity-services.txt" "$RESULTS/media-projection.txt"; then
+  echo "FAIL: no active ProjectionService / MediaProjection session." | tee "$RESULTS/failure.txt"
+  exit 1
+fi
+if grep -E -q 'FATAL EXCEPTION|Fatal signal|Process: dev[.]feiyu[.]faar' "$RESULTS/logcat.txt"; then
+  echo "FAIL: Android reported an application crash." | tee "$RESULTS/failure.txt"
+  exit 1
+fi
+
+echo "PASS: $RELEASE_TAG retained an active app and MediaProjection service." | tee "$RESULTS/result.txt"
