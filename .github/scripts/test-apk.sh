@@ -101,7 +101,7 @@ adb shell cmd package query-activities --brief \
   -a android.intent.action.MAIN \
   -c android.intent.category.LAUNCHER \
   -p "$PACKAGE" > "$RESULTS/launcher-resolution.txt" 2>&1 || true
-if ! grep -q "$PACKAGE" "$RESULTS/launcher-resolution.txt"; then
+if ! grep -Fq "$PACKAGE" "$RESULTS/launcher-resolution.txt"; then
   echo "FAIL: no MAIN/LAUNCHER activity is registered for $PACKAGE." | tee "$RESULTS/failure.txt"
   adb shell dumpsys package "$PACKAGE" > "$RESULTS/package-launcher-failure.txt" 2>&1 || true
   exit 1
@@ -116,13 +116,13 @@ if [ -z "$LAUNCHER_COMPONENT" ]; then
   adb shell dumpsys package "$PACKAGE" > "$RESULTS/package-launcher-failure.txt" 2>&1 || true
   exit 1
 fi
-printf '%s\\n' "$LAUNCHER_COMPONENT" | tee "$RESULTS/launcher-component.txt"
+printf '%s\n' "$LAUNCHER_COMPONENT" | tee "$RESULTS/launcher-component.txt"
 
 # The launcher is FaarControlCenterActivity, but the screen-capture entry
 # point is MainActivity: its onCreate reads open_screen_capture and requests
 # MediaProjection. Launch that declared app activity explicitly for this test.
 TARGET_COMPONENT="$PACKAGE/.MainActivity"
-printf '%s\\n' "$TARGET_COMPONENT" | tee "$RESULTS/test-entry-component.txt"
+printf '%s\n' "$TARGET_COMPONENT" | tee "$RESULTS/test-entry-component.txt"
 
 adb logcat -c
 set +e
