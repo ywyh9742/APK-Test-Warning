@@ -13,7 +13,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.release.prerelease == true
     name: Install latest test APK and diagnose screen capture
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - name: Checkout test repository
         uses: actions/checkout@v5
@@ -46,8 +46,17 @@ jobs:
           command -v sdkmanager
           command -v avdmanager
           SDKMANAGER="$(command -v sdkmanager)"
+          # sdkmanager may exit as soon as licenses are accepted; under pipefail,
+          # the resulting SIGPIPE from yes must not fail this step.
+          set +e
           yes | "$SDKMANAGER" --licenses >/dev/null
-          "$SDKMANAGER" --install \
+          LICENSE_STATUS=${PIPESTATUS[1]}
+          set -e
+          if [ "$LICENSE_STATUS" -ne 0 ]; then
+            echo "FAIL: sdkmanager --licenses exited with status $LICENSE_STATUS" | tee test-results/sdk-license-failure.txt
+            exit "$LICENSE_STATUS"
+          fi
+          timeout 20m "$SDKMANAGER" --install \
             'platform-tools' \
             'platforms;android-35' \
             'build-tools;35.0.0' \
@@ -72,7 +81,7 @@ jobs:
           echo $! > test-results/emulator.pid
 
           READY=0
-          for attempt in $(seq 1 240); do
+          for attempt in $(seq 1 120); do
             STATE="$(adb -s emulator-5554 get-state 2>/dev/null || true)"
             if [ "$STATE" = "device" ]; then
               BOOT="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
@@ -108,8 +117,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p test-results
-          adb devices -l > test-results/adb-devices-post.txt 2>&1 || true
-          adb logcat -b all -d -v threadtime > test-results/host-final-logcat.txt 2>&1 || true
+          timeout 30s adb devices -l > test-results/adb-devices-post.txt 2>&1 || true
+          timeout 30s adb logcat -b all -d -v threadtime > test-results/host-final-logcat.txt 2>&1 || true
           if [ -f test-results/emulator.pid ]; then
             kill "$(cat test-results/emulator.pid)" 2>/dev/null || true
           fi
