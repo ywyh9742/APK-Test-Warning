@@ -296,7 +296,7 @@ sys.exit(1)
 PY
 then
   read -r TAP_X TAP_Y < <(python3 - "$RESULTS/projection-prompt.xml" <<'PY'
-import re, xml.etree.ElementTree as ET
+import re, sys, xml.etree.ElementTree as ET
 accepted = {"start", "start now", "立即开始", "开始录制"}
 for node in ET.parse(sys.argv[1]).getroot().iter("node"):
     text = (node.attrib.get("text") or "").strip().casefold()
