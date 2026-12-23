@@ -211,7 +211,7 @@ for node in root.iter("node"):
     if node.attrib.get("clickable")!="true": continue
     labels=[(n.attrib.get("text") or "").strip() for n in node.iter("node")]
     if "原生" in labels:
-        m=re.fullmatch(r"\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]",node.attrib.get("bounds",""))
+        m=re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]",node.attrib.get("bounds",""))
         if m:
             x1,y1,x2,y2=map(int,m.groups()); print((x1+x2)//2,(y1+y2)//2); sys.exit(0)
 sys.exit(1)
