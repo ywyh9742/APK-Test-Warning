@@ -188,7 +188,17 @@ sleep 1
 tap_app_text legal-accept "同意并进入"
 echo "PASS: first-run legal consent flow completed." | tee "$RESULTS/legal-flow.txt"
 sleep 6
-sleep 6
+# Android 15+ may display a one-time immersive-mode education overlay over the
+# app after entering its edge-to-edge/full-screen launcher. Dismiss it before
+# inspecting the underlying app hierarchy or tapping app controls.
+if adb shell uiautomator dump /sdcard/immersive-overlay.xml >/dev/null 2>&1; then
+  adb pull /sdcard/immersive-overlay.xml "$RESULTS/immersive-overlay.xml" >/dev/null 2>&1 || true
+  if grep -q 'text="Got it"' "$RESULTS/immersive-overlay.xml"; then
+    tap_app_text immersive-overlay-dismiss "Got it"
+    echo "PASS: dismissed Android immersive-mode education overlay." | tee "$RESULTS/immersive-overlay.txt"
+  fi
+fi
+sleep 2
 adb shell uiautomator dump /sdcard/launcher-ui.xml > "$RESULTS/launcher-ui-dump-status.txt" 2>&1 || true
 adb pull /sdcard/launcher-ui.xml "$RESULTS/launcher-ui.xml" >/dev/null 2>&1 || true
 read -r TAP_X TAP_Y < <(python3 - "$RESULTS/launcher-ui.xml" <<'PY'
